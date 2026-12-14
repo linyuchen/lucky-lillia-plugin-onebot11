@@ -23,9 +23,9 @@ const MusicCardSign: React.FC = () => {
         ref={button}
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/30 rounded-lg transition-colors flex-shrink-0"
+        className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/30 rounded-lg transition-colors shrink-0 whitespace-nowrap"
       >
-        <Settings2 size={16} />
+        <Settings2 size={16} className="shrink-0" />
         高级设置
       </button>
       {open && createPortal(<MusicCardSignDialog onClose={close} />, document.body)}
@@ -85,14 +85,14 @@ const MusicCardSignDialog: React.FC<{ onClose(): void }> = ({ onClose }) => {
   }
 
   return (
-    <div className="fixed inset-0 scrim flex items-center justify-center p-4" style={{ zIndex: 9000 }}>
+    <div className="fixed inset-0 scrim flex items-center justify-center p-3 sm:p-4" style={{ zIndex: 9000 }}>
       <div
         ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
         tabIndex={-1}
-        className="glass glass-thick r-window glass-pop w-full max-w-lg max-h-[90vh] overflow-y-auto"
+        className="glass glass-thick r-window glass-pop w-full max-w-lg max-h-[90vh] flex flex-col"
         onKeyDown={e => {
           if (e.key !== 'Tab') return
           const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')
@@ -107,14 +107,14 @@ const MusicCardSignDialog: React.FC<{ onClose(): void }> = ({ onClose }) => {
           }
         }}
       >
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 hairline-b">
-          <h3 id={`${id}-title`} className="text-lg font-semibold text-theme">OneBot 11 · 高级设置</h3>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="关闭高级设置" className="p-2 text-theme-muted hover:text-theme hover:bg-theme-item rounded-lg transition-colors disabled:opacity-50">
+        <div className="flex items-center justify-between gap-2 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 sm:pb-4 hairline-b">
+          <h3 id={`${id}-title`} className="text-base sm:text-lg font-semibold text-theme min-w-0 truncate">OneBot 11 · 高级设置</h3>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="关闭高级设置" className="p-2 text-theme-muted hover:text-theme hover:bg-theme-item rounded-lg transition-colors shrink-0 disabled:opacity-50">
             <X size={20} />
           </button>
         </div>
-        <form onSubmit={e => { e.preventDefault(); void save() }}>
-          <div className="p-6">
+        <form onSubmit={e => { e.preventDefault(); void save() }} className="flex flex-col overflow-y-auto">
+          <div className="p-4 sm:p-6">
             {saved === null ? (
               <div className="flex justify-center py-6" aria-label="正在读取设置"><Loader2 size={24} className="animate-spin text-pink-500" /></div>
             ) : (
@@ -138,10 +138,10 @@ const MusicCardSignDialog: React.FC<{ onClose(): void }> = ({ onClose }) => {
               </div>
             )}
           </div>
-          <div className="flex justify-end gap-3 px-6 pb-6">
-            <button type="button" onClick={onClose} disabled={saving} className="px-5 py-2 text-theme-secondary hover:bg-theme-item rounded-xl font-medium transition-colors disabled:opacity-50">取消</button>
-            <button type="submit" disabled={saving || saved === null || url.trim() === saved} className="btn-primary flex items-center gap-2 disabled:opacity-50">
-              {saving && <Loader2 size={18} className="animate-spin" />}保存
+          <div className="flex flex-wrap justify-end gap-2.5 sm:gap-3 px-4 sm:px-6 pb-4 sm:pb-6">
+            <button type="button" onClick={onClose} disabled={saving} className="px-4 sm:px-5 py-2 text-theme-secondary hover:bg-theme-item rounded-xl font-medium transition-colors whitespace-nowrap shrink-0 disabled:opacity-50">取消</button>
+            <button type="submit" disabled={saving || saved === null || url.trim() === saved} className="btn-primary flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-50">
+              {saving && <Loader2 size={18} className="animate-spin shrink-0" />}保存
             </button>
           </div>
         </form>

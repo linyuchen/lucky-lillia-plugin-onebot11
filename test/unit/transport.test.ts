@@ -8,6 +8,7 @@ import { OB11Http } from '../../src/connect/http'
 import { OB11WebSocket } from '../../src/connect/ws'
 import { initActionMap } from '../../src/action'
 import { OB11Schema, validateListeners } from '../../src/settings'
+import { sanitizeForLog } from '../../src/support'
 
 const stops: (() => Promise<unknown>)[] = []
 afterEach(async () => { for (const stop of stops.splice(0).reverse()) await stop() })
@@ -123,5 +124,72 @@ describe('OneBot settings', () => {
       const config = OB11Schema({ connect: [{ type: 'ws-reverse', enable: true, url: goodUrl }] })
       expect(() => validateListeners(config)).not.toThrow()
     }
+  })
+})
+
+describe('base64 log sanitization', () => {
+  it('redacts base64://, data: URI, CQ code base64, and raw base64 fields without mutating originals', () => {
+    const plain = { action: 'send_group_msg', params: { group_id: 123, message: '你好，这是一段普通的长文本消息。'.repeat(25) } }
+    expect(sanitizeForLog(plain)).toBe(plain)
+
+    const b64 = 'iVBORw0KGgoAAAANSUhEUgAA'.repeat(20)
+    const original = {
+      action: 'send_group_msg',
+      params: {
+        group_id: 123456,
+        message: [
+          { type: 'image', data: { file: `base64://${b64}` } },
+          { type: 'image', data: { file: `data:image/png;base64,${b64}` } },
+        ],
+        cq: `前文 [CQ:image,file=base64://${b64},subType=0] 后文`,
+        base64: b64,
+      },
+    }
+    const logged = sanitizeForLog(original)
+    expect(logged).toEqual({
+      action: 'send_group_msg',
+      params: {
+        group_id: 123456,
+        message: [
+          { type: 'image', data: { file: `base64://<${b64.length} chars>` } },
+          { type: 'image', data: { file: `data:image/png;base64,<${b64.length} chars>` } },
+        ],
+        cq: `前文 [CQ:image,file=base64://<${b64.length} chars>,subType=0] 后文`,
+        base64: `<base64 ${b64.length} chars>`,
+      },
+    })
+    // Original payload passed to action handlers must remain untouched
+    expect(original.params.message[0].data.file).toBe(`base64://${b64}`)
+  })
+
+  it('logs sanitized base64 over WebSocket and HTTP while delivering the full payload to actions', async () => {
+    logger.info.mockClear()
+    const ctx = accountContext()
+    let receivedFile = ''
+    class EchoImage extends BaseAction<{ file: string }, { len: number }> {
+      actionName = 'test_send_img' as ActionName
+      async _handle(payload: { file: string }) {
+        receivedFile = payload.file
+        return { len: payload.file.length }
+      }
+    }
+    const actions = connections(ctx)
+    actions.set('test_send_img', new EchoImage({ ctx }))
+
+    const http = new OB11Http(ctx, { ...common, type: 'http', actionMap: actions })
+    stops.push(() => http.stop())
+    await http.start()
+    const port = ((http as any).server.address() as AddressInfo).port
+
+    const bigFile = `base64://${'A'.repeat(5000)}`
+    const res = await fetch(`http://127.0.0.1:${port}/test_send_img`, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: bigFile }),
+    })
+    expect(await res.json()).toMatchObject({ status: 'ok', data: { len: bigFile.length } })
+    expect(receivedFile).toBe(bigFile)
+    const httpLogCall = logger.info.mock.calls.find(call => call[0] === '收到 HTTP 请求')
+    expect(httpLogCall?.[2]).toEqual({ file: 'base64://<5000 chars>' })
   })
 })

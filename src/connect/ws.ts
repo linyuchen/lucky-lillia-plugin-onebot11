@@ -8,7 +8,7 @@ import { ActionName } from '../protocol'
 import { LifeCycleSubType, OB11LifeCycleEvent } from '../protocol'
 import { OB11HeartbeatEvent } from '../protocol'
 import { OB11BaseEvent } from '../protocol'
-import { hostVersion } from '../support'
+import { hostVersion, sanitizeForLog } from '../support'
 import { WsConnectConfig, WsReverseConnectConfig } from '../config'
 import { matchEventFilter } from '../eventfilter'
 
@@ -106,12 +106,29 @@ function extractEcho(buf: Buffer): unknown {
   }
 }
 
+function formatWsCloseReason(code: number, reason?: Buffer, lastError?: string): string {
+  const reasonText = reason?.toString('utf8').trim()
+  if (lastError && reasonText) return `${lastError}; ${reasonText} (code ${code})`
+  if (lastError) return `${lastError} (code ${code})`
+  if (reasonText) return `${reasonText} (code ${code})`
+  return `连接关闭 (code ${code})`
+}
+
 class OB11WebSocket {
   private wsServer?: WebSocketServer
   private wsClients: { socket: WebSocket; emitEvent: boolean; disposeHeartBeat?: () => void }[] = []
   private activated: boolean = false
 
   constructor(protected ctx: Context, public config: OB11WebSocket.Config) {
+  }
+
+  public getActiveClientCount(): number {
+    if (!this.activated) return 0
+    return this.wsClients.filter(c => c.socket.readyState === WebSocket.OPEN).length
+  }
+
+  public getTarget(): string {
+    return `${this.config.host || '0.0.0.0'}:${this.config.port}`
   }
 
   public async start() {
@@ -291,7 +308,7 @@ class OB11WebSocket {
       if (!receive || typeof receive !== 'object' || Array.isArray(receive) || typeof receive.action !== 'string') {
         throw new Error('请求必须是包含 action 字符串的 JSON 对象')
       }
-      this.ctx.logger.info('收到正向 Websocket 消息', receive)
+      this.ctx.logger.info('收到正向 Websocket 消息', sanitizeForLog(receive))
     } catch (error) {
       const echo = extractEcho(toBuffer(data))
       const { message } = error as Error
@@ -337,11 +354,15 @@ class OB11WebSocket {
       }, this.config.heartInterval)
     }
 
-    socket.on('close', () => {
+    socket.on('close', (code, reason) => {
       entry.disposeHeartBeat?.()
       entry.disposeHeartBeat = undefined
+      const prevLen = this.wsClients.length
       this.wsClients = this.wsClients.filter(c => c !== entry)
       this.ctx.logger.info('有一个 Websocket 连接断开')
+      if (this.activated && this.wsClients.length < prevLen) {
+        this.config.onStatusChange?.(formatWsCloseReason(code, reason))
+      }
     })
 
     socket.on('error', err => this.ctx.logger.error(err.message))
@@ -351,12 +372,16 @@ class OB11WebSocket {
     })
 
     this.wsClients.push(entry)
+    if (this.activated) {
+      this.config.onStatusChange?.()
+    }
   }
 }
 
 namespace OB11WebSocket {
   export interface Config extends WsConnectConfig {
     actionMap: Map<string, BaseAction<unknown, unknown>>
+    onStatusChange?: (reason?: string) => void
   }
 }
 
@@ -365,8 +390,17 @@ class OB11WebSocketReverse {
   private wsClient?: WebSocket
   private disposeHeartBeat?: () => void
   private disposeReconnect?: () => void
+  private lastError?: string
 
   constructor(protected ctx: Context, public config: OB11WebSocketReverse.Config) {
+  }
+
+  public getActiveClientCount(): number {
+    return this.activated && this.wsClient?.readyState === WebSocket.OPEN ? 1 : 0
+  }
+
+  public getTarget(): string {
+    return this.config.url.trim()
   }
 
   public start() {
@@ -459,7 +493,7 @@ class OB11WebSocketReverse {
       if (!receive || typeof receive !== 'object' || Array.isArray(receive) || typeof receive.action !== 'string') {
         throw new Error('请求必须是包含 action 字符串的 JSON 对象')
       }
-      this.ctx.logger.info('收到反向 Websocket 消息', receive)
+      this.ctx.logger.info('收到反向 Websocket 消息', sanitizeForLog(receive))
     } catch (error) {
       const echo = extractEcho(toBuffer(data))
       const { message } = error as Error
@@ -508,7 +542,9 @@ class OB11WebSocketReverse {
 
     client.on('open', () => {
       if (!this.activated || this.wsClient !== client) return
+      this.lastError = undefined
       this.ctx.logger.info('Connected to the websocket server: ' + url)
+      this.config.onStatusChange?.()
       try {
         this.reply(client, new OB11LifeCycleEvent(LifeCycleSubType.CONNECT))
       } catch (e) {
@@ -517,7 +553,10 @@ class OB11WebSocketReverse {
     })
 
     client.on('error', err => {
-      if (this.wsClient === client) this.ctx.logger.error(err)
+      if (this.wsClient === client) {
+        this.lastError = err.message
+        this.ctx.logger.error(err)
+      }
     })
 
     client.on('message', data => {
@@ -537,16 +576,19 @@ class OB11WebSocketReverse {
     }, this.config.heartInterval)
     this.disposeHeartBeat = disposeHeartBeat
 
-    client.on('close', (code) => {
+    client.on('close', (code, reason) => {
       disposeHeartBeat()
       if (this.disposeHeartBeat === disposeHeartBeat) {
         this.disposeHeartBeat = undefined
       }
+      const errMsg = this.lastError
+      this.lastError = undefined
       if (this.wsClient === client) {
         this.wsClient = undefined
       }
       this.ctx.logger.info(`The websocket connection: ${url} closed, code ${code}${this.activated ? ', trying reconnecting...' : ''}`)
       if (this.activated) {
+        this.config.onStatusChange?.(formatWsCloseReason(code, reason, errMsg))
         this.disposeReconnect = this.ctx.timeout(() => this.tryConnect(), 3000)
       }
     })
@@ -556,6 +598,7 @@ class OB11WebSocketReverse {
 namespace OB11WebSocketReverse {
   export interface Config extends WsReverseConnectConfig {
     actionMap: Map<string, BaseAction<unknown, unknown>>
+    onStatusChange?: (reason?: string) => void
   }
 }
 

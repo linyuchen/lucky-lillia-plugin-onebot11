@@ -232,15 +232,15 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 w-full text-left"
+        className="flex flex-wrap items-center gap-2 w-full text-left"
       >
         {expanded
-          ? <ChevronDown size={18} className="text-theme-secondary" />
-          : <ChevronRight size={18} className="text-theme-secondary" />}
-        <Filter size={18} className="text-theme-secondary" />
+          ? <ChevronDown size={18} className="text-theme-secondary shrink-0" />
+          : <ChevronRight size={18} className="text-theme-secondary shrink-0" />}
+        <Filter size={18} className="text-theme-secondary shrink-0" />
         <h4 className="text-md font-semibold text-theme">事件过滤器</h4>
         {hasFilter && (
-          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-900/50 text-pink-700 dark:text-pink-400">
+          <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-900/50 text-pink-700 dark:text-pink-400 whitespace-nowrap shrink-0">
             {rules.length > 0 ? `${rules.length} 条规则` : '已配置'}
           </span>
         )}
@@ -249,12 +249,12 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
       {expanded && (
         <div className="mt-4 space-y-4">
           {/* 模式切换 */}
-          <div className="flex gap-1 p-1 bg-theme-item rounded-xl w-fit">
+          <div className="flex gap-1 p-1 bg-theme-item rounded-xl w-fit max-w-full">
             <button
               type="button"
               onClick={() => switchToMode('visual')}
               disabled={visualUnsupported}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                 mode === 'visual'
                   ? 'bg-white dark:bg-neutral-700 text-theme shadow-sm'
                   : visualUnsupported
@@ -262,19 +262,19 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                     : 'text-theme-secondary hover:text-theme'
               }`}
             >
-              <LayoutList size={14} />
+              <LayoutList size={14} className="shrink-0" />
               可视化
             </button>
             <button
               type="button"
               onClick={() => switchToMode('json')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
                 mode === 'json'
                   ? 'bg-white dark:bg-neutral-700 text-theme shadow-sm'
                   : 'text-theme-secondary hover:text-theme'
               }`}
             >
-              <Code size={14} />
+              <Code size={14} className="shrink-0" />
               JSON
             </button>
           </div>
@@ -295,7 +295,7 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
               )}
 
               {rules.length > 0 && (
-                <div className="text-xs text-theme-hint px-1 py-1 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+                <div className="text-xs text-theme-hint px-2.5 py-1.5 bg-blue-50 dark:bg-blue-900/20 rounded-lg leading-relaxed">
                   只有符合以下规则的事件才会被上报{rules.length > 1 && <span>，规则之间为 <span className="font-semibold text-pink-500">且 (AND)</span> 的关系</span>}
                 </div>
               )}
@@ -310,7 +310,7 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                 return (
                   <div key={rule.id} className="p-3 bg-theme-item rounded-xl space-y-2">
                     <div className="flex items-start gap-2">
-                      <div className="flex-1 grid grid-cols-[1fr_auto] gap-2 items-start">
+                      <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2 items-start">
                         {/* 字段选择 */}
                         <SelectInput<string>
                           value={rule.field}
@@ -324,13 +324,14 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                           value={rule.operator}
                           options={OPERATOR_OPTIONS}
                           onChange={operator => updateRule(rule.id, { operator })}
-                          className="text-sm !py-2 !w-auto"
+                          className="text-sm !py-2 sm:!w-auto"
                         />
                       </div>
 
                       <button
                         type="button"
                         onClick={() => removeRule(rule.id)}
+                        aria-label="删除规则"
                         className="p-2 text-theme-hint hover:text-red-500 transition-colors shrink-0"
                       >
                         <Trash2 size={16} />
@@ -346,18 +347,20 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                             {listValues.map((val, vi) => (
                               <span
                                 key={vi}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-sm bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-300 rounded-lg"
+                                className="inline-flex items-center gap-1 max-w-full px-2.5 py-1 text-sm bg-pink-100 dark:bg-pink-900/40 text-pink-700 dark:text-pink-300 rounded-lg"
                               >
-                                {fieldDef && 'options' in fieldDef
-                                  ? (fieldDef.options.find(o => o.value === val)?.label ?? val)
-                                  : val}
+                                <span className="truncate min-w-0">
+                                  {fieldDef && 'options' in fieldDef
+                                    ? (fieldDef.options.find(o => o.value === val)?.label ?? val)
+                                    : val}
+                                </span>
                                 <button
                                   type="button"
                                   onClick={() => {
                                     const newList = listValues.filter((_, i) => i !== vi)
                                     updateRule(rule.id, { value: newList.join(', ') })
                                   }}
-                                  className="hover:text-pink-900 dark:hover:text-pink-100 transition-colors"
+                                  className="hover:text-pink-900 dark:hover:text-pink-100 transition-colors shrink-0"
                                 >
                                   <X size={14} />
                                 </button>
@@ -379,7 +382,7 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                             <input
                               type={fieldDef?.type === 'number' ? 'number' : 'text'}
                               placeholder={fieldDef?.type === 'number' ? '输入数字后按回车添加' : '输入值后按回车添加'}
-                              className="input-field text-sm !py-2 flex-1"
+                              className="input-field w-full min-w-0 text-sm !py-2 flex-1"
                               onKeyDown={(e) => {
                                 if (e.key !== 'Enter') return
                                 e.preventDefault()
@@ -412,7 +415,7 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                           : fieldDef?.type === 'number' ? '输入数字'
                           : '输入值'
                         }
-                        className="input-field text-sm !py-2"
+                        className="input-field w-full text-sm !py-2"
                       />
                     )}
                   </div>
@@ -422,9 +425,9 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
               <button
                 type="button"
                 onClick={addRule}
-                className="flex items-center gap-1.5 px-3 py-2 text-sm text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/30 rounded-xl transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 text-sm text-pink-500 hover:bg-pink-50 dark:hover:bg-pink-900/30 rounded-xl transition-colors whitespace-nowrap"
               >
-                <Plus size={16} />
+                <Plus size={16} className="shrink-0" />
                 添加规则
               </button>
             </div>
@@ -439,10 +442,10 @@ const EventFilterEditor: React.FC<EventFilterEditorProps> = ({ filter, onChange 
                 placeholder='{ "post_type": "message", "message_type": "group" }'
                 rows={6}
                 spellCheck={false}
-                className={`input-field font-mono text-sm resize-y ${jsonError ? 'ring-2 ring-red-500 border-red-500' : ''}`}
+                className={`input-field w-full font-mono text-sm resize-y ${jsonError ? 'ring-2 ring-red-500 border-red-500' : ''}`}
               />
               {jsonError && (
-                <p className="text-xs text-red-500">{jsonError}</p>
+                <p className="text-xs text-red-500 break-words [overflow-wrap:anywhere]">{jsonError}</p>
               )}
               <p className="text-xs text-theme-hint leading-relaxed">
                 只有符合过滤器的事件才会被上报，留空表示接收所有事件。

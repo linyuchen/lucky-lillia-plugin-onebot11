@@ -8,7 +8,7 @@ export const name = '@luckylillia-dev/plugin-onebot11'
 
 const OneBotSettings: React.FC = () => {
   const { value, setValue, save, error } = usePluginConfig<OB11Config>()
-  if (error) return <p className="card p-6 text-sm text-red-500">加载 OneBot 11 配置失败：{error}</p>
+  if (error) return <p className="card p-4 sm:p-6 text-sm text-red-500 break-words [overflow-wrap:anywhere]">加载 OneBot 11 配置失败：{error}</p>
   if (!value) return <div className="flex justify-center py-16"><Loader2 size={40} className="animate-spin text-pink-500" /></div>
   return (
     <div className="space-y-6">

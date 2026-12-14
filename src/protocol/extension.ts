@@ -129,8 +129,22 @@ export interface RegisterOutgoingSegmentOptions {
   override?: boolean
 }
 
+export type OB11StreamTransportType = 'ws' | 'ws-reverse' | 'http-sse'
+
+export interface OB11ConnectionStatus {
+  index: number
+  type: OB11StreamTransportType
+  name?: string
+  target: string
+  activeClients: number
+  reason?: string
+}
+
 export interface Onebot11Service {
   readonly actionMap: Map<string, BaseAction<unknown, unknown>>
+
+  /** Snapshot of enabled stream-capable connections (forward WS, reverse WS, HTTP SSE). */
+  getConnectionStatuses(): OB11ConnectionStatus[]
 
   /** Register a custom OneBot 11 API action (automatically bound to caller plugin lifecycle). */
   registerAction(action: BaseAction<any, any>, options?: RegisterActionOptions): () => void
@@ -166,6 +180,9 @@ export interface Onebot11Service {
 declare module 'cordis' {
   interface Context {
     onebot: Onebot11Service
+  }
+  interface Events {
+    'onebot/connection-change'(status: OB11ConnectionStatus): void
   }
 }
 

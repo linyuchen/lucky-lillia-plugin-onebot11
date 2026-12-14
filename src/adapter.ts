@@ -29,6 +29,7 @@ import {
   normalizeOB11Event,
   OB11ActionDefinition,
   OB11ActionHandler,
+  OB11ConnectionStatus,
   OB11DispatchEvent,
   OB11EventTransformer,
   OB11ExtensionRegistry,
@@ -96,34 +97,72 @@ class Onebot11Adapter extends Service implements Onebot11Service {
     this.actionMap = initActionMap(this)
     this.reportOfflineMessage = false
     this.reportSelfMessage = false
-    this.connect = config.connect.map(item => {
+    this.connect = config.connect.map((item, index) => {
       if (item.reportOfflineMessage) {
         this.reportOfflineMessage = true
       }
       if (item.reportSelfMessage) {
         this.reportSelfMessage = true
       }
+      const onStatusChange = (reason?: string) => this.emitConnectionStatus(index, reason)
       if (item.type === 'http') {
         return new OB11Http(ctx, {
           ...item,
-          actionMap: this.actionMap
+          actionMap: this.actionMap,
+          onStatusChange,
         })
       } else if (item.type === 'http-post') {
         return new OB11HttpPost(ctx, item)
       } else if (item.type === 'ws') {
         return new OB11WebSocket(ctx, {
           ...item,
-          actionMap: this.actionMap
+          actionMap: this.actionMap,
+          onStatusChange,
         })
       } else if (item.type === 'ws-reverse') {
         return new OB11WebSocketReverse(ctx, {
           ...item,
-          actionMap: this.actionMap
+          actionMap: this.actionMap,
+          onStatusChange,
         })
       } else {
         throw new Error('incorrect ob11 connect type')
       }
     })
+  }
+
+  private buildConnectionStatus(index: number, reason?: string): OB11ConnectionStatus | undefined {
+    const item = this.connect[index]
+    if (!item || !item.config.enable || item instanceof OB11HttpPost) {
+      return undefined
+    }
+    const type = item instanceof OB11Http ? 'http-sse' : item instanceof OB11WebSocket ? 'ws' : 'ws-reverse'
+    return {
+      index,
+      type,
+      name: item.config.name || undefined,
+      target: item.getTarget(),
+      activeClients: item.getActiveClientCount(),
+      ...(reason ? { reason } : {}),
+    }
+  }
+
+  private emitConnectionStatus(index: number, reason?: string) {
+    if (this.stopped || !this.config.enable) return
+    const status = this.buildConnectionStatus(index, reason)
+    if (status) {
+      this.adapterCtx.emit('onebot/connection-change', status)
+    }
+  }
+
+  public getConnectionStatuses(): OB11ConnectionStatus[] {
+    if (this.stopped || !this.config.enable) return []
+    const statuses: OB11ConnectionStatus[] = []
+    for (let i = 0; i < this.connect.length; i++) {
+      const status = this.buildConnectionStatus(i)
+      if (status) statuses.push(status)
+    }
+    return statuses
   }
 
   private async stopConnections() {

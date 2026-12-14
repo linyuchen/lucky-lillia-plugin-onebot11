@@ -261,4 +261,72 @@ describe('OneBot 11 adapter lifecycle & inactive context guards', () => {
     // Calling emitEvent directly on the stopped transport with an inactive Cordis ctx must not throw
     await expect(reverseTransport.emitEvent({ post_type: 'notice', getSummaryEventName: () => 'notice' } as any)).resolves.toBeUndefined()
   })
+
+  it('tracks WS/SSE connection counts and emits onebot/connection-change without firing on dispose', async () => {
+    const ctx = await createRuntimeContext()
+    const wsPort = await freePort()
+    const httpPort = await freePort()
+    const reverseServer = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+    disposers.push(() => new Promise<void>(resolve => {
+      for (const client of reverseServer.clients) client.terminate()
+      reverseServer.close(() => resolve())
+    }))
+    if (!reverseServer.address()) await once(reverseServer, 'listening')
+    const reversePort = (reverseServer.address() as AddressInfo).port
+    const reverseConnected = once(reverseServer, 'connection')
+
+    const events: any[] = []
+    ctx.on('onebot/connection-change', status => { events.push(status) })
+
+    const fiber = ctx.plugin(Onebot11Adapter, {
+      enable: true,
+      connect: [
+        { ...baseCommon, name: '正向WS', type: 'ws', host: '127.0.0.1', port: wsPort, heartInterval: 60000 },
+        { ...baseCommon, name: '反向WS', type: 'ws-reverse', url: `ws://127.0.0.1:${reversePort}`, heartInterval: 60000 },
+        { ...baseCommon, name: 'HTTP', type: 'http', host: '127.0.0.1', port: httpPort },
+      ],
+    })
+    disposers.push(() => fiber.dispose())
+    await fiber
+
+    const [reversePeer] = await reverseConnected as [WebSocket]
+    await vi.waitFor(() => {
+      expect(ctx.get('onebot')!.getConnectionStatuses()).toMatchObject([
+        { index: 0, type: 'ws', name: '正向WS', activeClients: 0 },
+        { index: 1, type: 'ws-reverse', name: '反向WS', activeClients: 1 },
+        { index: 2, type: 'http-sse', name: 'HTTP', activeClients: 0 },
+      ])
+    })
+
+    // Connect forward WS and SSE client
+    const wsClient = new WebSocket(`ws://127.0.0.1:${wsPort}/`)
+    disposers.push(() => wsClient.terminate())
+    await once(wsClient, 'open')
+
+    const abort = new AbortController()
+    disposers.push(() => abort.abort())
+    const sseRes = await fetch(`http://127.0.0.1:${httpPort}/_events`, { signal: abort.signal })
+    expect(sseRes.status).toBe(200)
+
+    await vi.waitFor(() => {
+      expect(ctx.get('onebot')!.getConnectionStatuses().map(s => s.activeClients)).toEqual([1, 1, 1])
+    })
+
+    // Close forward WS client and SSE client; expect disconnect events with activeClients: 0
+    wsClient.close(1000, 'bye')
+    await once(wsClient, 'close')
+    abort.abort()
+    await vi.waitFor(() => {
+      expect(ctx.get('onebot')!.getConnectionStatuses().map(s => s.activeClients)).toEqual([0, 1, 0])
+    })
+    expect(events).toContainEqual(expect.objectContaining({ index: 0, type: 'ws', activeClients: 0 }))
+    expect(events).toContainEqual(expect.objectContaining({ index: 2, type: 'http-sse', activeClients: 0 }))
+
+    // Disposing the adapter while reverse WS is open must not emit a spurious disconnect event
+    const countBeforeDispose = events.length
+    const peerClosed = once(reversePeer, 'close')
+    await fiber.dispose()
+    await peerClosed
+    expect(events.length).toBe(countBeforeDispose)
+  })
 })

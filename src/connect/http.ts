@@ -10,6 +10,7 @@ import { HttpConnectConfig, HttpPostConnectConfig } from '../config'
 import { OB11Message } from '../protocol'
 import { matchEventFilter } from '../eventfilter'
 import { postHttpEvent } from '../helper/eventForHttp'
+import { sanitizeForLog } from '../support'
 import { Hono, Context as HonoContext, Next } from 'hono'
 import { cors } from 'hono/cors'
 import { SSEStreamingApi, streamSSE } from 'hono/streaming'
@@ -26,6 +27,19 @@ class OB11Http {
   constructor(protected ctx: Context, public config: OB11Http.Config) {
   }
 
+  public getActiveClientCount(): number {
+    if (!this.activated) return 0
+    let count = 0
+    for (const client of this.sseClients) {
+      if (!client.closed) count++
+    }
+    return count
+  }
+
+  public getTarget(): string {
+    return `${this.config.host || '0.0.0.0'}:${this.config.port}/_events`
+  }
+
   public async start() {
     if (this.server || !this.config.enable) {
       return
@@ -39,8 +53,14 @@ class OB11Http {
     this.app.get('/_events', async (c) => {
       const res = await streamSSE(c, async (stream) => {
         this.sseClients.add(stream)
+        if (this.activated) {
+          this.config.onStatusChange?.()
+        }
         stream.onAbort(() => {
-          this.sseClients.delete(stream)
+          const removed = this.sseClients.delete(stream)
+          if (removed && this.activated) {
+            this.config.onStatusChange?.('HTTP SSE 连接已断开')
+          }
         })
         return new Promise((resolve) => {
           stream.onAbort(resolve)
@@ -213,7 +233,7 @@ class OB11Http {
     if (!this.activated) {
       return c.json(OB11Response.error('OneBot 11 HTTP 服务已停止', 503), 503)
     }
-    this.ctx.logger.info('收到 HTTP 请求', c.req.url, payload)
+    this.ctx.logger.info('收到 HTTP 请求', c.req.url, sanitizeForLog(payload))
     const actionName = c.req.param('endpoint')!
     const action = this.config.actionMap.get(actionName)
     if (action) {
@@ -230,6 +250,7 @@ class OB11Http {
 namespace OB11Http {
   export interface Config extends HttpConnectConfig {
     actionMap: Map<string, BaseAction<unknown, unknown>>
+    onStatusChange?: (reason?: string) => void
   }
 }
 
@@ -294,12 +315,12 @@ class OB11HttpPost {
         try {
           const resJson = await res.json()
           if (!this.activated) return
-          this.ctx.logger.info(`HTTP 事件上报后返回快速操作:`, resJson)
+          this.ctx.logger.info(`HTTP 事件上报后返回快速操作:`, sanitizeForLog(resJson))
           handleQuickOperation(this.ctx, event as QuickOperationEvent, resJson).catch(e => this.ctx.logger.error(e))
         } catch (e) { }
       },
       (err) => {
-        this.ctx.logger.error(`HTTP 事件上报失败: ${host}`, err, event)
+        this.ctx.logger.error(`HTTP 事件上报失败: ${host}`, err, sanitizeForLog(event))
       },
     ).catch(e => {
       this.ctx.logger.error(`HTTP 事件上报过程中发生异常: ${host}`, e)
