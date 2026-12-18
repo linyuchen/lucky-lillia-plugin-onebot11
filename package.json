@@ -19,7 +19,8 @@
   "files": [
     "lib",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "assets"
   ],
   "author": "LuckyLilliaDev",
   "repository": {
@@ -93,7 +94,7 @@
   "llbot": {
     "category": "adapter",
     "title": "OneBot 11",
-    "icon": "radio",
+    "icon": "assets/icon.svg",
     "description": "通过 NTQQ 提供 OneBot 11 HTTP、正向和反向 WebSocket、HTTP POST 上报。",
     "dependencies": {
       "@luckylillia-dev/plugin-nt-protocol": "^1.1.2"
