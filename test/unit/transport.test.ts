@@ -192,4 +192,60 @@ describe('base64 log sanitization', () => {
     const httpLogCall = logger.info.mock.calls.find(call => call[0] === '收到 HTTP 请求')
     expect(httpLogCall?.[2]).toEqual({ file: 'base64://<5000 chars>' })
   })
+
+  it('handles multi-megabyte base64 payloads without overflowing the V8 RegExp stack', async () => {
+    logger.info.mockClear()
+    const huge = 'A'.repeat(10 * 1024 * 1024)
+    expect(sanitizeForLog({
+      uri: `base64://${huge}`,
+      dataUri: `data:image/png;base64,${huge}`,
+      cq: `[CQ:image,file=base64://${huge},subType=0]`,
+      pure: huge,
+    })).toEqual({
+      uri: `base64://<${huge.length} chars>`,
+      dataUri: `data:image/png;base64,<${huge.length} chars>`,
+      cq: `[CQ:image,file=base64://<${huge.length} chars>,subType=0]`,
+      pure: `<base64 ${huge.length} chars>`,
+    })
+
+    const ctx = accountContext()
+    let receivedLen = 0
+    class EchoImage extends BaseAction<{ file: string }, { len: number }> {
+      actionName = 'test_huge_img' as ActionName
+      async _handle(payload: { file: string }) {
+        receivedLen = payload.file.length
+        return { len: payload.file.length }
+      }
+    }
+    const actions = connections(ctx)
+    actions.set('test_huge_img', new EchoImage({ ctx }))
+
+    const ws = new OB11WebSocket(ctx, { ...common, type: 'ws', actionMap: actions })
+    stops.push(() => ws.stop())
+    await ws.start()
+    const port = ((ws as any).wsServer.address() as AddressInfo).port
+
+    const client = new WebSocket(`ws://127.0.0.1:${port}`, { headers: { Authorization: 'Bearer test-token' } })
+    stops.push(() => new Promise(resolve => {
+      if (client.readyState === WebSocket.CLOSED) return resolve()
+      client.once('close', () => resolve())
+      client.close()
+    }))
+    await new Promise<void>((resolve, reject) => {
+      client.once('open', () => resolve())
+      client.once('error', reject)
+    })
+
+    const bigFile = `base64://${huge}`
+    const reply = new Promise<any>((resolve) => {
+      client.on('message', (raw) => {
+        const parsed = JSON.parse(raw.toString())
+        if (parsed.echo === 'huge-1') resolve(parsed)
+      })
+    })
+    client.send(JSON.stringify({ action: 'test_huge_img', params: { file: bigFile }, echo: 'huge-1' }))
+    const res = await reply
+    expect(res).toMatchObject({ status: 'ok', retcode: 0, echo: 'huge-1', data: { len: bigFile.length } })
+    expect(receivedLen).toBe(bigFile.length)
+  })
 })

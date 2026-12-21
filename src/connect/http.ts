@@ -10,7 +10,7 @@ import { HttpConnectConfig, HttpPostConnectConfig } from '../config'
 import { OB11Message } from '../protocol'
 import { matchEventFilter } from '../eventfilter'
 import { postHttpEvent } from '../helper/eventForHttp'
-import { sanitizeForLog } from '../support'
+import { sanitizeForLog, scheduleInterval } from '../support'
 import { Hono, Context as HonoContext, Next } from 'hono'
 import { cors } from 'hono/cors'
 import { SSEStreamingApi, streamSSE } from 'hono/streaming'
@@ -74,7 +74,7 @@ class OB11Http {
 
     // OneBot 11 没要求 HTTP 有心跳, 但有的上层框架靠心跳判活, 固定 5s 推一次
     const HEARTBEAT_INTERVAL = 5000
-    this.disposeHeartbeat = this.ctx.interval(() => {
+    this.disposeHeartbeat = scheduleInterval(this.ctx, () => {
       if (!this.activated || this.sseClients.size === 0) return
       this.emitEvent(new OB11HeartbeatEvent(this.ctx.qqProtocol.selfInfo.online, true, HEARTBEAT_INTERVAL))
     }, HEARTBEAT_INTERVAL)
@@ -264,7 +264,7 @@ class OB11HttpPost {
   public start() {
     this.activated = this.config.enable
     if (this.config.enableHeart && !this.disposeInterval) {
-      this.disposeInterval = this.ctx.interval(() => {
+      this.disposeInterval = scheduleInterval(this.ctx, () => {
         if (!this.activated) return
         // ws的心跳是ws自己维护的
         this.emitEvent(new OB11HeartbeatEvent(this.ctx.qqProtocol.selfInfo.online, true, this.config.heartInterval))

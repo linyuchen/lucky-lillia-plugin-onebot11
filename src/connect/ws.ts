@@ -8,7 +8,7 @@ import { ActionName } from '../protocol'
 import { LifeCycleSubType, OB11LifeCycleEvent } from '../protocol'
 import { OB11HeartbeatEvent } from '../protocol'
 import { OB11BaseEvent } from '../protocol'
-import { hostVersion, sanitizeForLog } from '../support'
+import { hostVersion, sanitizeForLog, scheduleInterval, scheduleTimeout } from '../support'
 import { WsConnectConfig, WsReverseConnectConfig } from '../config'
 import { matchEventFilter } from '../eventfilter'
 
@@ -308,12 +308,12 @@ class OB11WebSocket {
       if (!receive || typeof receive !== 'object' || Array.isArray(receive) || typeof receive.action !== 'string') {
         throw new Error('请求必须是包含 action 字符串的 JSON 对象')
       }
-      this.ctx.logger.info('收到正向 Websocket 消息', sanitizeForLog(receive))
     } catch (error) {
       const echo = extractEcho(toBuffer(data))
       const { message } = error as Error
       return this.reply(socket, OB11Response.error(`JSON 解析失败: ${message}`, 1400, echo))
     }
+    this.ctx.logger.info('收到正向 Websocket 消息', sanitizeForLog(receive))
     if (!this.activated) return
     const action = this.config.actionMap.get(receive.action!)
     if (!action) {
@@ -347,7 +347,7 @@ class OB11WebSocket {
         this.ctx.logger.error('发送生命周期失败', e)
       }
 
-      entry.disposeHeartBeat = this.ctx.interval(() => {
+      entry.disposeHeartBeat = scheduleInterval(this.ctx, () => {
         if (!this.activated) return
         const event = new OB11HeartbeatEvent(this.ctx.qqProtocol.selfInfo.online, true, this.config.heartInterval)
         this.reply(socket, event)
@@ -493,12 +493,12 @@ class OB11WebSocketReverse {
       if (!receive || typeof receive !== 'object' || Array.isArray(receive) || typeof receive.action !== 'string') {
         throw new Error('请求必须是包含 action 字符串的 JSON 对象')
       }
-      this.ctx.logger.info('收到反向 Websocket 消息', sanitizeForLog(receive))
     } catch (error) {
       const echo = extractEcho(toBuffer(data))
       const { message } = error as Error
       return this.reply(socket, OB11Response.error(`JSON 解析失败: ${message}`, 1400, echo))
     }
+    this.ctx.logger.info('收到反向 Websocket 消息', sanitizeForLog(receive))
     if (!this.activated || this.wsClient !== socket) return
     const action = this.config.actionMap.get(receive.action!)
     if (!action) {
@@ -569,7 +569,7 @@ class OB11WebSocketReverse {
     })
 
     this.disposeHeartBeat?.()
-    const disposeHeartBeat = this.ctx.interval(() => {
+    const disposeHeartBeat = scheduleInterval(this.ctx, () => {
       if (!this.activated || this.wsClient !== client) return
       const event = new OB11HeartbeatEvent(this.ctx.qqProtocol.selfInfo.online, true, this.config.heartInterval)
       this.reply(client, event)
@@ -589,7 +589,7 @@ class OB11WebSocketReverse {
       this.ctx.logger.info(`The websocket connection: ${url} closed, code ${code}${this.activated ? ', trying reconnecting...' : ''}`)
       if (this.activated) {
         this.config.onStatusChange?.(formatWsCloseReason(code, reason, errMsg))
-        this.disposeReconnect = this.ctx.timeout(() => this.tryConnect(), 3000)
+        this.disposeReconnect = scheduleTimeout(this.ctx, () => this.tryConnect(), 3000)
       }
     })
   }

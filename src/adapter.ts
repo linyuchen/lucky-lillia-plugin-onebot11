@@ -80,7 +80,7 @@ class Onebot11Adapter extends Service implements Onebot11Service {
     'ntMsgApi', 'ntFileApi', 'ntFriendApi',
     'ntGroupApi', 'ntUserApi', 'ntWebApi',
     'ntSystemApi', 'store', 'app',
-    'qqProtocol', 'timer', 'config'
+    'qqProtocol', 'config'
   ]
   private readonly adapterCtx: Context
   private connect: (OB11Http | OB11HttpPost | OB11WebSocket | OB11WebSocketReverse)[]

@@ -12,5 +12,8 @@ export const inject = Onebot11Adapter.inject
 
 export async function apply(ctx: Context, config: Config) {
   validateListeners(config)
-  await ctx.plugin(Onebot11Adapter, { ...config, enable: true })
+  // Check Context.prototype rather than `ctx.use` directly: cordis rc.11's Proxy throws on unknown ctx properties.
+  const proto = Context.prototype as unknown as { use?: Context['plugin'] }
+  const mount = typeof proto.use === 'function' ? proto.use : ctx.plugin
+  await mount.call(ctx, Onebot11Adapter, { ...config, enable: true })
 }
