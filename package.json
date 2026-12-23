@@ -1,6 +1,6 @@
 {
   "name": "@luckylillia-dev/plugin-onebot11",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "type": "module",
   "description": "OneBot 11 HTTP and WebSocket adapter for LuckyLillia NTQQ",
   "main": "./lib/index.js",
@@ -20,7 +20,8 @@
     "lib",
     "README.md",
     "LICENSE",
-    "assets"
+    "assets",
+    "CHANGELOG.md"
   ],
   "author": "linyuchen",
   "repository": {
