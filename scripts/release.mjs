@@ -58,7 +58,7 @@ switch (process.argv[2]) {
       assert.ok(pack.files.some(file => file.path === required && file.size > 0), 'Missing package file: ' + required)
     }
     for (const file of pack.files) {
-      assert.ok(/^(?:lib\/|assets\/|package\.json$|README\.md$|LICENSE$)/.test(file.path), 'Unexpected package file: ' + file.path)
+      assert.ok(/^(?:lib\/|assets\/|package\.json$|README\.md$|CHANGELOG\.md$|LICENSE$)/.test(file.path), 'Unexpected package file: ' + file.path)
       assert.ok(!/(?:^|\/)(?:_integration|node_modules|data|output|\.git)(?:\/|$)/.test(file.path), 'Development files leaked into the package: ' + file.path)
     }
     assert.equal(pack.bundled.length, 0, 'Do not bundle linked development dependencies')
