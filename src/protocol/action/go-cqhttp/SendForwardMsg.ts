@@ -86,7 +86,12 @@ export class SendForwardMsg extends BaseAction<Payload, Response> {
     this.assignSequentialSeqs(nodes)
     this.assignMissingTimes(nodes)
 
-    const { sendElements, deleteAfterSentFiles } = await transformOutgoingSegments(this.ctx, nodes, peer, true)
+    const { sendElements, deleteAfterSentFiles } = await transformOutgoingSegments(this.ctx, nodes, peer, true, 0, {
+      source: payload.source,
+      news: payload.news,
+      summary: payload.summary,
+      prompt: payload.prompt,
+    })
     const returnMsg = await this.ctx.app.sendMessage(this.ctx, peer, sendElements, deleteAfterSentFiles)
     const msgShortId = this.ctx.store.createMsgShortId(returnMsg)
     // 自己发的群合并转发, OlPush 回声里是 multiForwardMsgElement; 私聊没有回声, 用的是输入的 arkElement

@@ -9,6 +9,7 @@ import {
   OB11MessageData,
   OB11MessageDataType,
   OB11MessageFileBase,
+  OB11MessageMixType,
 } from '../../types'
 import { ElementType, MessageStyle, Peer } from '@luckylillia-dev/plugin-nt-protocol/api'
 import { SendElement } from '@luckylillia-dev/plugin-nt-protocol/api'
@@ -51,12 +52,20 @@ function applyOutgoingResult(
   }
 }
 
+export interface ForwardDisplayOptions {
+  source?: string
+  news?: { text: string }[]
+  summary?: string
+  prompt?: string
+}
+
 export async function transformOutgoingSegments(
   ctx: Context,
   messageData: readonly OB11MessageSegment[],
   peer: Peer,
   isInsideForward: boolean,
-  depth = 0
+  depth = 0,
+  forwardOptions?: ForwardDisplayOptions,
 ) {
   if (depth > MAX_SEGMENT_TRANSFORM_DEPTH) {
     throw new Error('OneBot 11 outgoing segment transform recursion limit exceeded')
@@ -294,41 +303,60 @@ export async function transformOutgoingSegments(
         break
       case OB11MessageDataType.Forward: {
         const resid = segment.data.id
+        if (!resid && segment.data.content) {
+          const nestedContent = message2List(segment.data.content as unknown as OB11MessageMixType)
+          const innerNodes = nestedContent.filter(e => e.type === OB11MessageDataType.Node)
+          if (innerNodes.length === 0) {
+            continue
+          }
+          const inner = await transformOutgoingSegments(ctx, innerNodes, peer, true, depth + 1, {
+            source: segment.data.source,
+            news: segment.data.news,
+            summary: segment.data.summary,
+            prompt: segment.data.prompt,
+          })
+          sendElements.push(...inner.sendElements)
+          deleteAfterSentFiles.push(...inner.deleteAfterSentFiles)
+          break
+        }
         const filename = randomUUID()
         const { msgList } = await ctx.ntMsgApi.getForwardedMsgs(resid)
         if (msgList.length === 0) {
           continue
         }
-        const source = msgList[0].chatType === ChatType.Group ?
-          '群聊的聊天记录' : '聊天记录'
-        const summary = `查看${msgList.length}条转发消息`
-        const news = []
-        for (const msg of msgList) {
-          if (news.length === 4) continue
-          const content = msg.elements.reduce((acc, curr) => {
-            let preview
-            if (curr.elementType === ElementType.Text) {
-              preview = curr.textElement!.content.slice(0, 70)
-            } else if (curr.elementType === ElementType.Face) {
-              preview = curr.faceElement!.faceText
-            } else if (curr.elementType === ElementType.MarketFace) {
-              preview = curr.marketFaceElement!.faceName
-            } else if (curr.elementType === ElementType.Pic) {
-              preview = curr.picElement!.summary || '[图片]'
-            } else if (curr.elementType === ElementType.Video) {
-              preview = '[视频]'
-            } else if (curr.elementType === ElementType.Ptt) {
-              preview = '[语音]'
-            } else if (curr.elementType === ElementType.Ark) {
-              const match = curr.arkElement!.bytesData!.match(/"prompt"\s*:\s*"([^"]*)"/)
-              preview = match?.[1] ?? ''
-            } else if (curr.elementType === ElementType.MultiForward) {
-              preview = '[合并转发]'
-            }
-            return acc + preview
-          }, '')
-          news.push({ text: `${msg.sendNickName}: ${content}` })
+        const source = segment.data.source ?? (msgList[0].chatType === ChatType.Group ?
+          '群聊的聊天记录' : '聊天记录')
+        const summary = segment.data.summary ?? `查看${msgList.length}条转发消息`
+        const news: { text: string }[] = segment.data.news?.length ? segment.data.news : []
+        if (!segment.data.news?.length) {
+          for (const msg of msgList) {
+            if (news.length === 4) continue
+            const content = msg.elements.reduce((acc, curr) => {
+              let preview
+              if (curr.elementType === ElementType.Text) {
+                preview = curr.textElement!.content.slice(0, 70)
+              } else if (curr.elementType === ElementType.Face) {
+                preview = curr.faceElement!.faceText
+              } else if (curr.elementType === ElementType.MarketFace) {
+                preview = curr.marketFaceElement!.faceName
+              } else if (curr.elementType === ElementType.Pic) {
+                preview = curr.picElement!.summary || '[图片]'
+              } else if (curr.elementType === ElementType.Video) {
+                preview = '[视频]'
+              } else if (curr.elementType === ElementType.Ptt) {
+                preview = '[语音]'
+              } else if (curr.elementType === ElementType.Ark) {
+                const match = curr.arkElement!.bytesData!.match(/"prompt"\s*:\s*"([^"]*)"/)
+                preview = match?.[1] ?? ''
+              } else if (curr.elementType === ElementType.MultiForward) {
+                preview = '[合并转发]'
+              }
+              return acc + preview
+            }, '')
+            news.push({ text: `${msg.sendNickName}: ${content}` })
+          }
         }
+        const prompt = segment.data.prompt ?? '[聊天记录]'
         const content = JSON.stringify({
           app: 'com.tencent.multimsg',
           config: {
@@ -338,7 +366,7 @@ export async function transformOutgoingSegments(
             type: 'normal',
             width: 300
           },
-          desc: '[聊天记录]',
+          desc: prompt,
           extra: JSON.stringify({
             filename,
             tsum: 0,
@@ -352,7 +380,7 @@ export async function transformOutgoingSegments(
               uniseq: filename,
             }
           },
-          prompt: '[聊天记录]',
+          prompt,
           ver: '0.0.0.5',
           view: 'contact'
         })
@@ -361,7 +389,12 @@ export async function transformOutgoingSegments(
         break
       case OB11MessageDataType.Node: {
         const content = segment.data.content ? message2List(segment.data.content) : []
-        const inner = await transformOutgoingSegments(ctx, content, peer, true)
+        const inner = await transformOutgoingSegments(ctx, content, peer, true, depth + 1, {
+          source: segment.data.source,
+          news: segment.data.news,
+          summary: segment.data.summary,
+          prompt: segment.data.prompt,
+        })
         deleteAfterSentFiles.push(...inner.deleteAfterSentFiles)
         const { message_style } = segment.data
         nodes.push({
@@ -390,7 +423,13 @@ export async function transformOutgoingSegments(
   }
 
   if (nodes.length > 0) {
-    sendElements.push(SendElement.forward(nodes))
+    sendElements.push(SendElement.forward(
+      nodes,
+      forwardOptions?.source,
+      forwardOptions?.news?.length ? forwardOptions.news.map(e => e.text) : undefined,
+      forwardOptions?.summary,
+      forwardOptions?.prompt,
+    ))
   }
 
   return {

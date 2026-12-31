@@ -354,6 +354,10 @@ export interface OB11MessageForward {
     id: string
     /** get_forward_msg extension: expanded inner messages; absent if unavailable or expansion was limited. */
     content?: OB11ForwardMessage[]
+    source?: string
+    news?: { text: string }[]
+    summary?: string
+    prompt?: string
   }
 }
 
