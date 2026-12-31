@@ -114,10 +114,15 @@ function formatWsCloseReason(code: number, reason?: Buffer, lastError?: string):
   return `连接关闭 (code ${code})`
 }
 
+const MAX_PENDING_OFFLINE_EVENTS = 500
+const PENDING_OFFLINE_TTL_MS = 60_000
+
 class OB11WebSocket {
   private wsServer?: WebSocketServer
   private wsClients: { socket: WebSocket; emitEvent: boolean; disposeHeartBeat?: () => void }[] = []
   private activated: boolean = false
+  private pendingOfflineEvents: Array<{ event: OB11BaseEvent; queuedAt: number }> = []
+  private hasConnectedEventClient = false
 
   constructor(protected ctx: Context, public config: OB11WebSocket.Config) {
   }
@@ -185,6 +190,8 @@ class OB11WebSocket {
 
   public stop() {
     this.activated = false
+    this.hasConnectedEventClient = false
+    this.pendingOfflineEvents = []
     const server = this.wsServer
     this.wsServer = undefined
     const clients = this.wsClients.splice(0)
@@ -239,6 +246,32 @@ class OB11WebSocket {
     })
   }
 
+  private hasActiveEventClient(): boolean {
+    return this.wsClients.some(c => c.emitEvent && c.socket.readyState === WebSocket.OPEN)
+  }
+
+  private enqueueOfflineEvent(event: OB11BaseEvent) {
+    const now = Date.now()
+    while (this.pendingOfflineEvents.length > 0 && now - this.pendingOfflineEvents[0].queuedAt > PENDING_OFFLINE_TTL_MS) {
+      this.pendingOfflineEvents.shift()
+    }
+    this.pendingOfflineEvents.push({ event, queuedAt: now })
+    if (this.pendingOfflineEvents.length > MAX_PENDING_OFFLINE_EVENTS) {
+      this.pendingOfflineEvents.shift()
+    }
+  }
+
+  private flushPendingOfflineEvents() {
+    if (!this.activated || this.pendingOfflineEvents.length === 0) return
+    const now = Date.now()
+    const batch = this.pendingOfflineEvents.splice(0)
+    for (const item of batch) {
+      if (now - item.queuedAt <= PENDING_OFFLINE_TTL_MS) {
+        void this.emitEvent(item.event)
+      }
+    }
+  }
+
   public async emitMessageLikeEvent(event: OB11BaseEvent, self: boolean, offline: boolean) {
     if (self && !this.config.reportSelfMessage) {
       return
@@ -259,6 +292,10 @@ class OB11WebSocket {
         msg.message = msg.raw_message
         msg.message_format = 'string'
       }
+    }
+    if (offline && this.activated && !this.hasConnectedEventClient && !this.hasActiveEventClient()) {
+      this.enqueueOfflineEvent(event)
+      return
     }
     await this.emitEvent(event)
   }
@@ -374,6 +411,10 @@ class OB11WebSocket {
     this.wsClients.push(entry)
     if (this.activated) {
       this.config.onStatusChange?.()
+      if (entry.emitEvent) {
+        this.hasConnectedEventClient = true
+        this.flushPendingOfflineEvents()
+      }
     }
   }
 }
@@ -391,6 +432,8 @@ class OB11WebSocketReverse {
   private disposeHeartBeat?: () => void
   private disposeReconnect?: () => void
   private lastError?: string
+  private pendingOfflineEvents: Array<{ event: OB11BaseEvent; queuedAt: number }> = []
+  private hasConnectedOnce = false
 
   constructor(protected ctx: Context, public config: OB11WebSocketReverse.Config) {
   }
@@ -415,6 +458,8 @@ class OB11WebSocketReverse {
 
   public stop() {
     this.activated = false
+    this.hasConnectedOnce = false
+    this.pendingOfflineEvents = []
     this.disposeReconnect?.()
     this.disposeReconnect = undefined
     this.disposeHeartBeat?.()
@@ -446,6 +491,28 @@ class OB11WebSocketReverse {
     }
   }
 
+  private enqueueOfflineEvent(event: OB11BaseEvent) {
+    const now = Date.now()
+    while (this.pendingOfflineEvents.length > 0 && now - this.pendingOfflineEvents[0].queuedAt > PENDING_OFFLINE_TTL_MS) {
+      this.pendingOfflineEvents.shift()
+    }
+    this.pendingOfflineEvents.push({ event, queuedAt: now })
+    if (this.pendingOfflineEvents.length > MAX_PENDING_OFFLINE_EVENTS) {
+      this.pendingOfflineEvents.shift()
+    }
+  }
+
+  private flushPendingOfflineEvents() {
+    if (!this.activated || this.pendingOfflineEvents.length === 0) return
+    const now = Date.now()
+    const batch = this.pendingOfflineEvents.splice(0)
+    for (const item of batch) {
+      if (now - item.queuedAt <= PENDING_OFFLINE_TTL_MS) {
+        void this.emitEvent(item.event)
+      }
+    }
+  }
+
   public async emitMessageLikeEvent(event: OB11BaseEvent, self: boolean, offline: boolean) {
     if (self && !this.config.reportSelfMessage) {
       return
@@ -466,6 +533,10 @@ class OB11WebSocketReverse {
         msg.message = msg.raw_message
         msg.message_format = 'string'
       }
+    }
+    if (offline && this.activated && !this.hasConnectedOnce && this.wsClient?.readyState !== WebSocket.OPEN) {
+      this.enqueueOfflineEvent(event)
+      return
     }
     await this.emitEvent(event)
   }
@@ -550,6 +621,8 @@ class OB11WebSocketReverse {
       } catch (e) {
         this.ctx.logger.error('发送生命周期失败', e)
       }
+      this.hasConnectedOnce = true
+      this.flushPendingOfflineEvents()
     })
 
     client.on('error', err => {

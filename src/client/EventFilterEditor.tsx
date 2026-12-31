@@ -17,6 +17,8 @@ const FIELD_OPTIONS = [
   { value: 'notice_type', label: '通知类型', type: 'select', options: [
     { value: 'group_upload', label: '群文件上传' },
     { value: 'group_admin', label: '群管理员变动' },
+    { value: 'group_transfer', label: '群转让' },
+    { value: 'group_call', label: '群语音/视频通话' },
     { value: 'group_decrease', label: '群成员减少' },
     { value: 'group_increase', label: '群成员增加' },
     { value: 'group_ban', label: '群禁言' },

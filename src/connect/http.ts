@@ -17,12 +17,17 @@ import { SSEStreamingApi, streamSSE } from 'hono/streaming'
 import { serve, ServerType } from '@hono/node-server'
 import { Server } from 'node:http'
 
+const MAX_PENDING_OFFLINE_EVENTS = 500
+const PENDING_OFFLINE_TTL_MS = 60_000
+
 class OB11Http {
   private app?: Hono
   private server?: ServerType
   private sseClients: Set<SSEStreamingApi> = new Set()
   private activated: boolean = false
   private disposeHeartbeat?: () => void
+  private pendingOfflineEvents: Array<{ event: OB11BaseEvent; queuedAt: number }> = []
+  private hasConnectedSseClient = false
 
   constructor(protected ctx: Context, public config: OB11Http.Config) {
   }
@@ -55,6 +60,8 @@ class OB11Http {
         this.sseClients.add(stream)
         if (this.activated) {
           this.config.onStatusChange?.()
+          this.hasConnectedSseClient = true
+          this.flushPendingOfflineEvents()
         }
         stream.onAbort(() => {
           const removed = this.sseClients.delete(stream)
@@ -114,6 +121,8 @@ class OB11Http {
 
   public stop() {
     this.activated = false
+    this.hasConnectedSseClient = false
+    this.pendingOfflineEvents = []
     this.disposeHeartbeat?.()
     this.disposeHeartbeat = undefined
     for (const stream of this.sseClients) {
@@ -160,6 +169,28 @@ class OB11Http {
     }
   }
 
+  private enqueueOfflineEvent(event: OB11BaseEvent) {
+    const now = Date.now()
+    while (this.pendingOfflineEvents.length > 0 && now - this.pendingOfflineEvents[0].queuedAt > PENDING_OFFLINE_TTL_MS) {
+      this.pendingOfflineEvents.shift()
+    }
+    this.pendingOfflineEvents.push({ event, queuedAt: now })
+    if (this.pendingOfflineEvents.length > MAX_PENDING_OFFLINE_EVENTS) {
+      this.pendingOfflineEvents.shift()
+    }
+  }
+
+  private flushPendingOfflineEvents() {
+    if (!this.activated || this.pendingOfflineEvents.length === 0) return
+    const now = Date.now()
+    const batch = this.pendingOfflineEvents.splice(0)
+    for (const item of batch) {
+      if (now - item.queuedAt <= PENDING_OFFLINE_TTL_MS) {
+        void this.emitEvent(item.event)
+      }
+    }
+  }
+
   public async emitMessageLikeEvent(event: OB11BaseEvent, self: boolean, offline: boolean) {
     if (self && !this.config.reportSelfMessage) {
       return
@@ -180,6 +211,10 @@ class OB11Http {
         msg.message = msg.raw_message
         msg.message_format = 'string'
       }
+    }
+    if (offline && this.activated && !this.hasConnectedSseClient && this.getActiveClientCount() === 0) {
+      this.enqueueOfflineEvent(event)
+      return
     }
     await this.emitEvent(event)
   }

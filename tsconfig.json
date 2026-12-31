@@ -6,6 +6,9 @@
     "strict": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
+    "paths": {
+      "cordis": ["./node_modules/cordis"]
+    },
     "resolveJsonModule": true,
     "jsx": "react-jsx",
     "types": [

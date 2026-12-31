@@ -7,6 +7,7 @@ interface Payload {
   flag: string
   approve: boolean
   reason?: string
+  block: boolean
 }
 
 export default class SetGroupAddRequest extends BaseAction<Payload, null> {
@@ -14,7 +15,8 @@ export default class SetGroupAddRequest extends BaseAction<Payload, null> {
   payloadSchema = Schema.object({
     flag: Schema.string().required(),
     approve: Schema.union([Boolean, Schema.transform(String, parseBool)]).default(true),
-    reason: Schema.string()
+    reason: Schema.string(),
+    block: Schema.union([Boolean, Schema.transform(String, parseBool)]).default(false),
   })
 
   protected async _handle(payload: Payload) {
@@ -48,7 +50,8 @@ export default class SetGroupAddRequest extends BaseAction<Payload, null> {
       decoded.seq,
       decoded.type,
       payload.approve,
-      payload.reason
+      payload.reason,
+      payload.block
     )
     if (res.errorCode !== 0) {
       throw new Error(res.errorMsg)

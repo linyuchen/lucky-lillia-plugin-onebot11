@@ -134,7 +134,7 @@ const MusicCardSignDialog: React.FC<{ onClose(): void }> = ({ onClose }) => {
                   aria-describedby={`${id}-description`}
                   className="input-field w-full"
                 />
-                <p id={`${id}-description`} className="text-xs text-theme-muted mt-2">发送音乐卡片时，使用此服务生成签名卡片。修改后立即生效。</p>
+                <p id={`${id}-description`} className="text-xs text-theme-muted mt-2">发送音乐卡片时，优先使用内置协议自签，自签不可用（如桌面端协议限制）时回退到此服务。修改后立即生效。</p>
               </div>
             )}
           </div>

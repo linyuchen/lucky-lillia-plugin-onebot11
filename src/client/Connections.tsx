@@ -338,8 +338,18 @@ const Connections: React.FC<OneBotConfigProps> = ({ config, onChange, onSave }) 
                     <input type="number" value={(selectedAdapter as WsConnectConfig).port} onChange={(e) => updateSelectedAdapter('port', parseInt(e.target.value))} className="input-field w-full" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-theme-secondary mb-2">心跳间隔 (ms)</label>
-                    <input type="number" value={(selectedAdapter as WsConnectConfig).heartInterval} onChange={(e) => updateSelectedAdapter('heartInterval', parseInt(e.target.value))} className="input-field w-full" />
+                    <label className="block text-sm font-medium text-theme-secondary mb-2">心跳间隔 (秒)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={Number.isFinite((selectedAdapter as WsConnectConfig).heartInterval) ? (selectedAdapter as WsConnectConfig).heartInterval / 1000 : ''}
+                      onChange={(e) => {
+                        const seconds = Number(e.target.value)
+                        updateSelectedAdapter('heartInterval', e.target.value === '' || !Number.isFinite(seconds) ? 0 : Math.max(0, Math.round(seconds * 1000)))
+                      }}
+                      className="input-field w-full"
+                    />
                   </div>
                 </>
               )}
@@ -352,8 +362,18 @@ const Connections: React.FC<OneBotConfigProps> = ({ config, onChange, onSave }) 
                     <input type="text" value={(selectedAdapter as WsReverseConnectConfig).url} onChange={(e) => updateSelectedAdapter('url', e.target.value)} placeholder="ws://example.com:8080" className="input-field w-full" />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-theme-secondary mb-2">心跳间隔 (ms)</label>
-                    <input type="number" value={(selectedAdapter as WsReverseConnectConfig).heartInterval} onChange={(e) => updateSelectedAdapter('heartInterval', parseInt(e.target.value))} className="input-field w-full" />
+                    <label className="block text-sm font-medium text-theme-secondary mb-2">心跳间隔 (秒)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={Number.isFinite((selectedAdapter as WsReverseConnectConfig).heartInterval) ? (selectedAdapter as WsReverseConnectConfig).heartInterval / 1000 : ''}
+                      onChange={(e) => {
+                        const seconds = Number(e.target.value)
+                        updateSelectedAdapter('heartInterval', e.target.value === '' || !Number.isFinite(seconds) ? 0 : Math.max(0, Math.round(seconds * 1000)))
+                      }}
+                      className="input-field w-full"
+                    />
                   </div>
                 </>
               )}
@@ -386,8 +406,18 @@ const Connections: React.FC<OneBotConfigProps> = ({ config, onChange, onSave }) 
                     </label>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-theme-secondary mb-2">心跳间隔 (ms)</label>
-                    <input type="number" value={(selectedAdapter as HttpPostConnectConfig).heartInterval} onChange={(e) => updateSelectedAdapter('heartInterval', parseInt(e.target.value))} className="input-field w-full" />
+                    <label className="block text-sm font-medium text-theme-secondary mb-2">心跳间隔 (秒)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={Number.isFinite((selectedAdapter as HttpPostConnectConfig).heartInterval) ? (selectedAdapter as HttpPostConnectConfig).heartInterval / 1000 : ''}
+                      onChange={(e) => {
+                        const seconds = Number(e.target.value)
+                        updateSelectedAdapter('heartInterval', e.target.value === '' || !Number.isFinite(seconds) ? 0 : Math.max(0, Math.round(seconds * 1000)))
+                      }}
+                      className="input-field w-full"
+                    />
                   </div>
                 </>
               )}

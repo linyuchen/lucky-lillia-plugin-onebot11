@@ -11,6 +11,8 @@ export { OB11FriendAddNoticeEvent } from './notice/OB11FriendAddNoticeEvent'
 export { OB11FriendRecallNoticeEvent } from './notice/OB11FriendRecallNoticeEvent'
 export { OB11GroupAdminNoticeEvent } from './notice/OB11GroupAdminNoticeEvent'
 export { GroupBanEvent } from './notice/OB11GroupBanEvent'
+export { OB11GroupCallEvent } from './notice/OB11GroupCallEvent'
+export type { GroupCallSubType, OB11GroupCallExtra } from './notice/OB11GroupCallEvent'
 export { OB11GroupCardEvent } from './notice/OB11GroupCardEvent'
 export { OB11GroupDecreaseEvent } from './notice/OB11GroupDecreaseEvent'
 export { OB11GroupDismissEvent } from './notice/OB11GroupDismissEvent'
@@ -19,6 +21,7 @@ export { OB11GroupIncreaseEvent } from './notice/OB11GroupIncreaseEvent'
 export { OB11GroupNoticeEvent } from './notice/OB11GroupNoticeEvent'
 export { OB11GroupRecallNoticeEvent } from './notice/OB11GroupRecallNoticeEvent'
 export { OB11GroupTitleEvent } from './notice/OB11GroupTitleEvent'
+export { OB11GroupTransferEvent } from './notice/OB11GroupTransferEvent'
 export { OB11GroupUploadNoticeEvent } from './notice/OB11GroupUploadNoticeEvent'
 export { OB11GroupMsgEmojiLikeEvent } from './notice/OB11MsgEmojiLikeEvent'
 export {
@@ -44,6 +47,7 @@ import type { OB11FriendAddNoticeEvent } from './notice/OB11FriendAddNoticeEvent
 import type { OB11FriendRecallNoticeEvent } from './notice/OB11FriendRecallNoticeEvent'
 import type { OB11GroupAdminNoticeEvent } from './notice/OB11GroupAdminNoticeEvent'
 import type { GroupBanEvent } from './notice/OB11GroupBanEvent'
+import type { OB11GroupCallEvent } from './notice/OB11GroupCallEvent'
 import type { OB11GroupCardEvent } from './notice/OB11GroupCardEvent'
 import type { OB11GroupDecreaseEvent } from './notice/OB11GroupDecreaseEvent'
 import type { OB11GroupDismissEvent } from './notice/OB11GroupDismissEvent'
@@ -51,6 +55,7 @@ import type { GroupEssenceEvent } from './notice/OB11GroupEssenceEvent'
 import type { OB11GroupIncreaseEvent } from './notice/OB11GroupIncreaseEvent'
 import type { OB11GroupRecallNoticeEvent } from './notice/OB11GroupRecallNoticeEvent'
 import type { OB11GroupTitleEvent } from './notice/OB11GroupTitleEvent'
+import type { OB11GroupTransferEvent } from './notice/OB11GroupTransferEvent'
 import type { OB11GroupUploadNoticeEvent } from './notice/OB11GroupUploadNoticeEvent'
 import type { OB11GroupMsgEmojiLikeEvent } from './notice/OB11MsgEmojiLikeEvent'
 import type {
@@ -81,6 +86,7 @@ export type OB11Event =
   | OB11FriendRecallNoticeEvent
   | OB11GroupAdminNoticeEvent
   | GroupBanEvent
+  | OB11GroupCallEvent
   | OB11GroupCardEvent
   | OB11GroupDecreaseEvent
   | OB11GroupDismissEvent
@@ -88,6 +94,7 @@ export type OB11Event =
   | OB11GroupIncreaseEvent
   | OB11GroupRecallNoticeEvent
   | OB11GroupTitleEvent
+  | OB11GroupTransferEvent
   | OB11GroupUploadNoticeEvent
   | OB11GroupMsgEmojiLikeEvent
   | OB11FriendPokeEvent

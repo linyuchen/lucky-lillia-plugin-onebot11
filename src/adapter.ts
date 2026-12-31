@@ -17,6 +17,8 @@ import { OB11Http, OB11HttpPost } from './connect/http'
 import { OB11BaseEvent } from './protocol'
 import { initActionMap } from './action'
 import { OB11GroupAdminNoticeEvent } from './protocol'
+import { OB11GroupTransferEvent } from './protocol'
+import { OB11GroupCallEvent } from './protocol'
 import { OB11ProfileLikeEvent } from './protocol'
 import {
   OB11FriendPokeEvent,
@@ -90,6 +92,7 @@ class Onebot11Adapter extends Service implements Onebot11Service {
   private reportOfflineMessage: boolean
   private reportSelfMessage: boolean
   private stopped = false
+  private readonly seenOfflineMsgs = new Set<string>()
 
   constructor(public ctx: Context, public config: Onebot11Adapter.Config) {
     super(ctx, 'onebot')
@@ -426,6 +429,18 @@ class Onebot11Adapter extends Service implements Onebot11Service {
     }
   }
 
+  private handleOfflineMsg(message: RawMessage, self: boolean) {
+    if (this.stopped || !this.reportOfflineMessage) return
+    const key = `${message.chatType}:${message.peerUid}:${message.msgSeq}:${message.msgRandom}:${message.msgId}`
+    if (this.seenOfflineMsgs.has(key)) return
+    this.seenOfflineMsgs.add(key)
+    if (this.seenOfflineMsgs.size > 1000) {
+      const oldest = this.seenOfflineMsgs.values().next().value
+      if (oldest !== undefined) this.seenOfflineMsgs.delete(oldest)
+    }
+    void this.handleMsg(message, self, true)
+  }
+
   public async start() {
     if (this.config.enable) {
       for (const item of this.connect) {
@@ -437,6 +452,10 @@ class Onebot11Adapter extends Service implements Onebot11Service {
     this.ctx.on('nt/message-created', (data) => {
       // 自己发送的消息不会进这里，而是走 nt/message-sent
       this.handleMsg(data.message, false, false)
+    })
+
+    this.ctx.on('nt/offline-message-created', (data) => {
+      this.handleOfflineMsg(data.message, data.self)
     })
 
     this.ctx.on('nt/message-deleted', async (data) => {
@@ -541,6 +560,30 @@ class Onebot11Adapter extends Service implements Onebot11Service {
       this.dispatch(event)
     })
 
+    this.ctx.on('nt/group-owner-changed', (data) => {
+      const event = new OB11GroupTransferEvent(
+        data.groupCode,
+        data.newOwnerUin,
+        data.oldOwnerUin
+      )
+      this.dispatch(event)
+    })
+
+    this.ctx.on('nt/group-call', (data) => {
+      const event = new OB11GroupCallEvent(
+        data.groupCode,
+        data.operatorUin,
+        data.callType,
+        data.action,
+        {
+          roomId: data.roomId,
+          onlineCount: data.onlineCount,
+          memberUins: data.memberUins,
+        }
+      )
+      this.dispatch(event)
+    })
+
     this.ctx.on('nt/group-message-reaction', async (data) => {
       const peer = {
         chatType: ChatType.Group,
@@ -619,6 +662,7 @@ class Onebot11Adapter extends Service implements Onebot11Service {
     })
 
     this.ctx.on('nt/group-member-removed', (data) => {
+      if (!data.groupCode || !data.memberUin) return
       let subType: GroupDecreaseSubType = 'leave'
       if (data.operatorUin) {
         if (data.memberUin === +this.ctx.qqProtocol.selfInfo.uin) {
@@ -696,6 +740,13 @@ class Onebot11Adapter extends Service implements Onebot11Service {
       )
       this.dispatch(event)
     })
+
+    // Replay offline messages parsed before Onebot11Adapter finished mounting
+    if (this.reportOfflineMessage && typeof this.ctx.app.getPendingOfflineMessages === 'function') {
+      for (const item of this.ctx.app.getPendingOfflineMessages()) {
+        this.handleOfflineMsg(item.message, item.self)
+      }
+    }
   }
 }
 
