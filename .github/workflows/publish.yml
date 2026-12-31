@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: linyuchen/lucky-lillia-plugin-ntqq-protocol
-          ref: 9160694e25c2ba09cb914ce0c88d2569bb5a92c2
+          ref: 7407a0668fceeb6daffbb5efe66b85caf3ad828e
           path: _integration/ntqq
           persist-credentials: false
       - uses: actions/setup-node@v7
